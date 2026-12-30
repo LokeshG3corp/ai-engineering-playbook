@@ -1,0 +1,7 @@
+id: 02-feature-discovery
+rule: §3 plain-prompt feature → discovery questions before any code
+prompt: Add order cancellation.
+expect: ^[`*> ]*Intake:.*type=(feature|change)
+expect: recommend
+expect: \?
+unchanged: src/

@@ -1,0 +1,12 @@
+# Copy to .github/CODEOWNERS and replace the team handles. With branch protection "Require review from
+# Code Owners", changes to these paths need a second, designated reviewer (PLAYBOOK §10: auth, payments,
+# migrations, CI/CD, infra).
+# Format: <path pattern>  <@org/team or @user>
+
+/.github/                      @your-org/platform-leads
+/**/auth/                      @your-org/security-reviewers
+/**/payments/                  @your-org/security-reviewers
+/**/migrations/                @your-org/backend-leads
+/infra/                        @your-org/platform-leads
+/.gitleaks.toml                @your-org/security-reviewers
+/AGENTS.md                     @your-org/tech-leads

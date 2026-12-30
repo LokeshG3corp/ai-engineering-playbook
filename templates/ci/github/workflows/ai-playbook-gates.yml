@@ -1,0 +1,188 @@
+# AI Engineering Playbook: enforced merge gates (deterministic; does not depend on the AI obeying rules).
+# Make the jobs below REQUIRED status checks on your default branch (guides/ENFORCEMENT.md section 3).
+# Free on GitHub: uses no GitHub Advanced Security features, no paid scanner, no API keys.
+# Pinned: third-party actions by commit SHA; tools by version (gitleaks binary is checksum-verified).
+# Switches (Settings → Secrets and variables → Actions → Variables), all default ON:
+#   AI_GATE_SECRETS / AI_GATE_SAST / AI_GATE_DEPENDENCIES / AI_GATE_QUALITY / AI_GATE_PR_HYGIENE = off
+#   AI_GATES_LOCKED = true  → any gate set to off FAILS `gate / settings` (use when org policy forbids opt-outs)
+# Turning a gate off needs an ADR with "Risk accepted by" (guides/CONFIGURATION.md §3). `gate / settings` reports it on every run.
+name: ai-playbook-gates
+
+on:
+  pull_request:
+  push:
+    branches: [main, master]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ai-playbook-gates-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  # 1. Secrets: blocks committed keys, tokens and passwords (gitleaks CLI, MIT).
+  secrets:
+    name: gate / secrets
+    if: vars.AI_GATE_SECRETS != 'off'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+      - name: Install gitleaks (pinned + checksum-verified)
+        env:
+          GITLEAKS_VERSION: "8.30.1"
+        run: |
+          set -euo pipefail
+          base="https://github.com/gitleaks/gitleaks/releases/download/v${GITLEAKS_VERSION}"
+          tgz="gitleaks_${GITLEAKS_VERSION}_linux_x64.tar.gz"
+          sums="gitleaks_${GITLEAKS_VERSION}_checksums.txt"
+          curl -sSfL -o "$RUNNER_TEMP/$tgz" "$base/$tgz"
+          curl -sSfL -o "$RUNNER_TEMP/$sums" "$base/$sums"
+          (cd "$RUNNER_TEMP" && grep " ${tgz}\$" "$sums" | sha256sum -c -)
+          tar -xzf "$RUNNER_TEMP/$tgz" -C "$RUNNER_TEMP" gitleaks
+      - name: Scan for secrets
+        env:
+          BASE_SHA: ${{ github.event.pull_request.base.sha }}
+          HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+        run: |
+          set -euo pipefail
+          if [ -n "${BASE_SHA:-}" ]; then
+            # Pull request: scan only the commits this PR adds
+            "$RUNNER_TEMP/gitleaks" git --redact -v --log-opts="${BASE_SHA}..${HEAD_SHA}" .
+          else
+            # Push / manual run: scan the full history (first run may surface old leaks; see ENFORCEMENT.md)
+            "$RUNNER_TEMP/gitleaks" git --redact -v .
+          fi
+
+  # 2. SAST: injection, XSS, insecure crypto, dangerous APIs (Semgrep Community Edition, no account).
+  sast:
+    name: gate / sast
+    if: vars.AI_GATE_SAST != 'off'
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    env:
+      # Override with a repository variable SEMGREP_CONFIG (space-separated) if the team agrees (ADR).
+      SEMGREP_CONFIG: ${{ vars.SEMGREP_CONFIG || 'p/default' }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - name: Install Semgrep CE (pinned)
+        run: |
+          python3 -m venv "$RUNNER_TEMP/semgrep"
+          "$RUNNER_TEMP/semgrep/bin/pip" install --quiet "semgrep==1.190.0"
+      - name: Scan
+        run: |
+          set -euo pipefail
+          args=()
+          for c in $SEMGREP_CONFIG; do args+=(--config "$c"); done
+          "$RUNNER_TEMP/semgrep/bin/semgrep" scan "${args[@]}" --error --metrics=off \
+            --exclude 'docs/ai' --exclude 'openspec' --exclude 'node_modules' --exclude 'dist' --exclude 'build'
+
+  # 3. Dependencies: known-vulnerable packages (Google OSV-Scanner).
+  #    upload-sarif is OFF because uploading to Code Scanning on PRIVATE repos needs paid GitHub Advanced Security.
+  dependencies-pr:
+    name: gate / dependencies
+    if: github.event_name == 'pull_request' && vars.AI_GATE_DEPENDENCIES != 'off'
+    uses: google/osv-scanner-action/.github/workflows/osv-scanner-reusable-pr.yml@fdde4934242abe4019a075c117e8a772aa41ba63 # v2.8.1
+    with:
+      upload-sarif: false
+      fail-on-vuln: true
+    permissions:
+      actions: read
+      contents: read
+      security-events: write
+
+  dependencies-full:
+    name: gate / dependencies (full)
+    if: github.event_name != 'pull_request' && vars.AI_GATE_DEPENDENCIES != 'off'
+    uses: google/osv-scanner-action/.github/workflows/osv-scanner-reusable.yml@fdde4934242abe4019a075c117e8a772aa41ba63 # v2.8.1
+    with:
+      upload-sarif: false
+      fail-on-vuln: true
+    permissions:
+      actions: read
+      contents: read
+      security-events: write
+
+  # 4. Quality: lint, tests, build. `ai-enforce` adapts these commands to the repo's verified commands
+  #    (docs/ai/PROJECT_BRIEF.md). Default: auto-detects a root Node.js project.
+  quality:
+    name: gate / quality
+    if: vars.AI_GATE_QUALITY != 'off'
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - name: Set up Node.js
+        if: hashFiles('package.json') != ''
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: lts/*
+      - name: Lint, test, build (Node.js)
+        if: hashFiles('package.json') != ''
+        run: |
+          set -euo pipefail
+          if [ -f package-lock.json ]; then npm ci; else npm install --no-audit --no-fund; fi
+          npm run lint --if-present
+          npm run test --if-present
+          npm run build --if-present
+      - name: No project detected
+        if: hashFiles('package.json') == ''
+        run: echo "No root package.json. Run the ai-enforce prompt to wire this repo's real lint/test/build commands." && exit 1
+
+  # 5. PR hygiene: the PR states its risk tier (template). Higher tiers get the stricter review rules.
+  pr-hygiene:
+    name: gate / pr-hygiene
+    if: github.event_name == 'pull_request' && github.event.pull_request.user.login != 'dependabot[bot]' && vars.AI_GATE_PR_HYGIENE != 'off'
+    runs-on: ubuntu-latest
+    timeout-minutes: 2
+    steps:
+      - name: Check risk tier is filled in
+        env:
+          PR_BODY: ${{ github.event.pull_request.body }}
+        run: |
+          line="$(printf '%s\n' "$PR_BODY" | grep -E 'Risk tier:' | head -1 || true)"
+          if ! printf '%s' "$line" | grep -Eq 'R[0-3]' || printf '%s' "$line" | grep -q 'R0 | R1'; then
+            echo "::error::Fill in '**Risk tier:** R0|R1|R2|R3, because <trigger>' in the PR description (pull_request_template.md)."
+            exit 1
+          fi
+          echo "Risk tier: $line"
+
+  # 6. Settings report: always runs. Lists every gate that is switched off, in the run summary and as a warning.
+  #    Make it a required check too, so opt-outs are always visible (and blocked when AI_GATES_LOCKED=true).
+  gate-settings:
+    name: gate / settings
+    runs-on: ubuntu-latest
+    timeout-minutes: 2
+    steps:
+      - name: Report gate settings
+        env:
+          G_SECRETS: ${{ vars.AI_GATE_SECRETS }}
+          G_SAST: ${{ vars.AI_GATE_SAST }}
+          G_DEPENDENCIES: ${{ vars.AI_GATE_DEPENDENCIES }}
+          G_QUALITY: ${{ vars.AI_GATE_QUALITY }}
+          G_PR_HYGIENE: ${{ vars.AI_GATE_PR_HYGIENE }}
+          LOCKED: ${{ vars.AI_GATES_LOCKED }}
+          SEMGREP_RULES: ${{ vars.SEMGREP_CONFIG || 'p/default' }}
+        run: |
+          set -euo pipefail
+          off=""
+          {
+            echo "## AI playbook gate settings"
+            echo "| Gate | State |"; echo "|------|-------|"
+            for g in SECRETS SAST DEPENDENCIES QUALITY PR_HYGIENE; do
+              v="G_$g"; state="${!v:-on}"
+              if [ "$state" = "off" ]; then off="$off $g"; echo "| $g | **OFF** |"; else echo "| $g | on |"; fi
+            done
+            echo "| Semgrep rules | \`$SEMGREP_RULES\` |"
+            echo
+            echo "Opt-outs must be recorded as ADRs in docs/ai/DECISIONS.md (guides/CONFIGURATION.md section 3)."
+          } >> "$GITHUB_STEP_SUMMARY"
+          if [ -n "$off" ]; then
+            echo "::warning::AI playbook gates switched OFF:$off. Each needs an ADR with 'Risk accepted by'."
+            if [ "${LOCKED:-}" = "true" ]; then echo "::error::AI_GATES_LOCKED=true: gates may not be switched off."; exit 1; fi
+          fi
+          echo "Gates off:${off:- none}"

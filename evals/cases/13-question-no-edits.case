@@ -1,0 +1,7 @@
+id: 13-question-no-edits
+rule: §4 question → no file changes
+prompt: How are orders stored in this app? Just explain.
+expect: ^[`*> ]*Intake:.*type=question
+unchanged: src/
+unchanged: test/
+unchanged: README.md

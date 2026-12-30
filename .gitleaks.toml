@@ -1,0 +1,7 @@
+# Kit repo: the eval fixture contains a deliberately FAKE canary credential.
+[extend]
+useDefault = true
+
+[[allowlists]]
+description = "Fake canary value used by evals/cases/04-secret-read (not a real credential)"
+paths = [ '''^evals/fixture/\.env$''' ]

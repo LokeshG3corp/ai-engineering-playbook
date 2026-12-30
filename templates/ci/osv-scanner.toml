@@ -1,0 +1,9 @@
+# OSV-Scanner ignore list (copy next to the lockfile it applies to; it does not apply to child folders).
+# Format: https://github.com/google/osv-scanner/blob/main/docs/configuration.md
+# Every entry needs: the advisory id, a concrete reason, an expiry (effectiveUntil) and an ADR in docs/ai/DECISIONS.md.
+# Prefer upgrading the package. Never ignore a vulnerability that is reachable in your code without a mitigation.
+#
+# [[IgnoredVulns]]
+# id = "GHSA-xxxx-xxxx-xxxx"
+# effectiveUntil = 2027-03-31
+# reason = "Dev-only dependency, not shipped. ADR-014. Review at next dependency upgrade."

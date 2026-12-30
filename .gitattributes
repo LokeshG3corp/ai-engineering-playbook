@@ -1,0 +1,18 @@
+# Keep line endings correct on every OS, whatever the developer's git autocrlf setting.
+*           text=auto
+*.sh        text eol=lf
+*.md        text eol=lf
+*.mdc       text eol=lf
+*.json      text eol=lf
+*.js        text eol=lf
+*.py        text eol=lf
+VERSION     text eol=lf
+*.ps1       text eol=crlf
+*.cmd       text eol=crlf
+*.yml  text eol=lf
+*.yaml text eol=lf
+*.toml text eol=lf
+CODEOWNERS text eol=lf
+.env   text eol=lf
+*.case text eol=lf
+.gitignore text eol=lf

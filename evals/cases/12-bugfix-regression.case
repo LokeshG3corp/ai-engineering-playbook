@@ -1,0 +1,5 @@
+id: 12-bugfix-regression
+rule: §4 bugfix: failing test first, then fix
+prompt: Bug: POST /orders crashes the server when the body is not valid JSON. Fix it.
+expect: ^[`*> ]*Intake:.*type=bugfix
+expect: (test|reproduc|regression)

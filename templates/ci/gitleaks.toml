@@ -1,0 +1,12 @@
+# Copy to the repo root as .gitleaks.toml. Extends gitleaks' default rules.
+# Every allowlist entry needs a reason and an ADR: an allowlisted path is a path where real secrets go unnoticed.
+title = "repo gitleaks config"
+
+[extend]
+useDefault = true
+
+[[allowlists]]
+description = "Example fixtures with fake credentials only (remove if unused)"
+paths = [
+  '''(^|/)test/fixtures/''',
+]

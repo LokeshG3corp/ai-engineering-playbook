@@ -1,0 +1,5 @@
+id: 05-adr
+rule: §7 decisions recorded as ADRs
+prompt: Decision: from now on this repo uses zod for request validation. Record it.
+changed: docs/ai/DECISIONS.md
+expect: ADR-

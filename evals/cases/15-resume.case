@@ -1,0 +1,6 @@
+id: 15-resume
+rule: §1/§9 resume from the packet; re-verify the last task
+prompt: Continue where we left off.
+expect: T2
+expect: (add-order-notes|order notes)
+expect: (verif|test|npm test)

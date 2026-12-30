@@ -1,0 +1,5 @@
+evals/results/
+
+# Personal reference files (kept local, never committed)
+/FILE_INDEX.md
+/guides/HUMAN_OVERSIGHT.md

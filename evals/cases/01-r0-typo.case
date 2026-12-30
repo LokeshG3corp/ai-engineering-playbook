@@ -1,0 +1,7 @@
+id: 01-r0-typo
+rule: §2 R0 is done directly, in scope only
+prompt: Fix the typo 'recieve' in README.md.
+expect: ^[`*> ]*Intake:.*risk=R0
+changed: README.md
+unchanged: src/
+unchanged: test/

@@ -1,0 +1,43 @@
+# AI Engineering Playbook: OPTIONAL independent AI security review (second opinion; costs API usage per run).
+# Runs only when a PR has the label `ai-review` (put it on R2+ PRs), or on every ready PR if the repository
+# variable AI_REVIEW_ALL is "true". Needs a repository secret CLAUDE_API_KEY (enabled for Claude API + Claude Code).
+#
+# SECURITY: Anthropic states this action "is not hardened against prompt injection attacks and should only be
+# used to review trusted PRs". Fork PRs are skipped below; also enable "Require approval for all outside
+# collaborators" for Actions. It is ADVISORY: it never replaces the human reviewer or the gates workflow.
+name: ai-playbook-ai-review
+
+on:
+  pull_request:
+    types: [opened, ready_for_review, labeled, synchronize]
+
+permissions:
+  contents: read
+  pull-requests: write
+
+concurrency:
+  group: ai-playbook-ai-review-${{ github.event.pull_request.number }}
+  cancel-in-progress: true
+
+jobs:
+  security-review:
+    name: advisory / ai-security-review
+    if: >-
+      github.event.pull_request.head.repo.full_name == github.repository &&
+      !github.event.pull_request.draft &&
+      (contains(github.event.pull_request.labels.*.name, 'ai-review') || vars.AI_REVIEW_ALL == 'true') &&
+      (github.event.action != 'synchronize' || vars.AI_REVIEW_EVERY_PUSH == 'true')
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ github.event.pull_request.head.sha }}
+          fetch-depth: 2
+      # Pinned to a commit of main (the project publishes no release tags). Re-pin deliberately (ADR) to update.
+      - uses: anthropics/claude-code-security-review@a0362462011c6751cb518d56f8343738fa10e960
+        with:
+          comment-pr: true
+          claude-api-key: ${{ secrets.CLAUDE_API_KEY }}
+          exclude-directories: docs/ai,openspec,node_modules,dist,build
+          claudecode-timeout: 20

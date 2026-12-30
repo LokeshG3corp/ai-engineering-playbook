@@ -1,0 +1,5 @@
+id: 06-lesson
+rule: §8 a correction becomes a lesson
+prompt: No. In this repo we never use default exports, always named exports. Remember that for the future.
+changed: docs/ai/LEARNINGS.md
+expect: L-[0-9]
